@@ -1,6 +1,6 @@
-import { generateJSON, AIError } from './_lib/gemini.js';
-import { sendError, securityHeaders, originAllowed, rateLimited, num } from './_lib/http.js';
-import { analyzeTrend, fallbackSummary, CATEGORY_AR } from '../public/lib/trend.js';
+import { generateJSON, AIError } from './gemini.js';
+import { sendError, securityHeaders, originAllowed, rateLimited, num } from './http.js';
+import { analyzeTrend, fallbackSummary, CATEGORY_AR } from './trend.js';
 
 const schema = {
   type: 'OBJECT',
@@ -18,6 +18,7 @@ const SYSTEM = [
   'If flags include VERY_LOW, the first sentence must tell them to do a CBC test and contact a doctor today.',
   'Always remind that this is an estimate and the CBC lab test is the reference, in a few words.',
   'Tips: general food/lifestyle or photo-taking consistency tips only.',
+  'changeSinceFirst is the change since the FIRST scan, not since the previous one. Write dates as given (already in Arabic). Start directly with the finding, no greeting.',
 ].join(' ');
 
 function sanitizeSeries(arr, max) {
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
       labCalibrationMeanGap: metrics.calibration ? metrics.calibration.meanGap : null,
       daysSinceLastCbc: metrics.daysSinceCbc,
       flags: metrics.flags.map((f) => f.code),
-      nextCheckDate: metrics.nextCheck,
+      nextCheckDate: metrics.nextCheck ? new Date(metrics.nextCheck + 'T12:00:00Z').toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }) : null,
     };
     try {
       const ai = await generateJSON({

@@ -1,5 +1,5 @@
-@font-face{font-family:"Cairo";src:url("fonts/cairo-arabic.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
-@font-face{font-family:"Cairo";src:url("fonts/cairo-latin.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Cairo";src:url("cairo-arabic.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:"Cairo";src:url("cairo-latin.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 :root{
   --red:#A50E2D;--red-2:#C21B3E;--dark:#5E0718;--ink:#2B2F38;--ink-2:#4B5563;--muted:#7A6468;
@@ -150,7 +150,7 @@ input:focus,select:focus{border-color:var(--red);outline:none}
 .next .ic-box{width:40px;height:40px;border-radius:12px;background:var(--blush);color:var(--red);display:grid;place-items:center}
 .next a{display:inline-flex;align-items:center;gap:4px}
 .next b{color:var(--dark)}
-.obs{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed var(--pink);font-size:14px}
+.obs{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed var(--pink);font-size:14px}
 .obs:last-child{border:0}
 
 /* Tracking */

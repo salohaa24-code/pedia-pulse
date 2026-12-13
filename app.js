@@ -1,5 +1,5 @@
-import { analyzeTrend, categorize, thresholds, CATEGORY_AR, fallbackSummary } from './lib/trend.js';
-import { SimulatedDevice, SerialDevice, SITES } from './lib/device.js';
+import { analyzeTrend, categorize, thresholds, CATEGORY_AR, fallbackSummary, CONFIDENCE_AR } from './trend.js';
+import { SimulatedDevice, SerialDevice, SITES } from './device.js';
 
 /* ============================== helpers ============================== */
 const $main = document.getElementById('main');
@@ -284,7 +284,7 @@ function renderHome(root) {
       h('div', { class: 'row', style: { justifyContent: 'space-between' } },
         h('div', {}, h('h3', { text: 'جهاز التصوير للعيادات' }), h('p', { class: 'muted small', text: 'محاكاة للجهاز، ومكان جاهز لتوصيل الأردوينو.' })),
         h('a', { class: 'btn soft sm', href: '#device' }, 'افتح'))),
-    h('p', { class: 'disclaimer reveal', style: { '--i': 8, marginTop: '14px' } }, 'نموذج أولي للعرض. دي أداة مساعدة للفحص المبدئي، ومش بديل عن تحليل الدم (CBC) أو تشخيص الدكتور.'),
+    h('p', { class: 'disclaimer reveal', style: { '--i': 8, marginTop: '14px' } }, 'نبض الحياة بيساعدك تعرف إمتى تعمل تحليل دم. النتيجة فحص مبدئي، والتأكيد بيكون بتحليل CBC والدكتور.'),
   );
   if (store.blocked) toast('المتصفح مانع الحفظ، فالسجل هيتمسح لما تقفل الصفحة.');
 }
@@ -328,7 +328,7 @@ function renderScan(root) {
         h('span', {}, 'أوافق إن الصور تتبعت لخدمة Gemini من Google عشان تتفحص. ', h('b', { text: 'مش بنحفظ الصور على السيرفر' }), '، والسجل بيتحفظ على جهازك بس.')),
     ),
     h('div', { style: { marginTop: '14px' } }, analyzeBtn),
-    h('p', { class: 'muted small center', style: { marginTop: '8px' }, text: 'الزرار هيشتغل لما ترفع الـ 3 صور وتوافق على الخصوصية.' }),
+    h('p', { class: 'muted small center', style: { marginTop: '8px' }, text: 'الزرار هيشتغل لما ترفع الـ 3 صور وتوافق على الخصوصية. أي صورة بتتقبل، وكل ما تكون أوضح النتيجة بتبقى أدق.' }),
   );
   refresh();
 }
@@ -361,13 +361,13 @@ function slotEl(site, i, onChange) {
     if (c.ai) {
       qbar.hidden = false;
       requestAnimationFrame(() => { qbar.firstChild.style.width = `${c.ai.quality}%`; });
-      if (c.ai.usable) {
+      const why = c.ai.issues.map((x) => ISSUE_AR[x]).filter(Boolean).join('، ');
+      if (c.ai.usable && c.ai.siteMatch && c.ai.quality >= 60) {
         el.classList.add('good'); status.className = 'status ok';
-        status.replaceChildren(tickSvg(), `مقبولة · الجودة ${c.ai.quality}%`);
+        status.replaceChildren(tickSvg(), `اتحسبت · الجودة ${c.ai.quality}%`);
       } else {
-        el.classList.add('rejected'); status.className = 'status err';
-        const why = c.ai.issues.map((x) => ISSUE_AR[x]).filter(Boolean).join('، ');
-        status.replaceChildren(ic('x'), `${why || 'مش مناسبة'}. ${c.ai.tip || ''}`);
+        el.classList.add('bad'); status.className = 'status warn';
+        status.replaceChildren(ic('alert'), `اتحسبت بثقة أقل${why ? ` (${why})` : ''}. ${c.ai.tip || ''}`);
       }
       return;
     }
@@ -422,15 +422,13 @@ async function runAnalysis() {
     await new Promise((r) => setTimeout(r, reduceMotion ? 0 : 500));
     ov.close();
     repaintSlots();
-    if (!data.allUsable || !data.estimate) {
-      const bad = SITES.filter((st) => !data.photos[st].usable).map((st) => SITE_AR[st]);
-      toast(`محتاج تعيد تصوير: ${bad.join('، ')}`, 4500);
-      document.querySelector('.slot.rejected')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
-      return;
-    }
+    if (!data.estimate) { toast('ماقدرناش نحسب نتيجة من الصور دي. جرب صور أوضح.', 4500); return; }
     const scan = {
       id: uid(), date: new Date().toISOString(), ageYears: Number(p.ageYears), sex: p.sex, name: p.name || '',
       hb: data.estimate.hb, low: data.estimate.low, high: data.estimate.high, demo: data.estimate.demo === true,
+      confidence: data.estimate.confidence || 'medium',
+      confidencePct: Number.isFinite(data.estimate.confidencePct) ? data.estimate.confidencePct : null,
+      issues: Object.fromEntries(SITES.map((st) => [st, (data.photos[st].issues || []).concat(data.photos[st].siteMatch ? [] : ['wrong_site']).filter((v, i, a) => a.indexOf(v) === i)])),
       pallor: Object.fromEntries(SITES.map((st) => [st, data.photos[st].pallor])),
       quality: Object.fromEntries(SITES.map((st) => [st, data.photos[st].quality])),
     };
@@ -477,13 +475,13 @@ function renderResult(root) {
     h('div', { class: 'row reveal', style: { justifyContent: 'space-between' } },
       h('h1', { text: scan.name ? `نتيجة ${scan.name}` : 'النتيجة' }),
       h('span', { class: 'muted small', text: fmtDate(scan.date) })),
-    scan.demo ? h('p', { class: 'disclaimer reveal', style: { '--i': 1 } },
-      h('b', { text: 'رقم تجريبي: ' }), 'محسوب بمعادلة ألوان بسيطة لحد ما نركّب الموديل المتدرّب. مراجعة الصور بتتأكد من الجودة بس، ومش بتقيس الهيموجلوبين.') : null,
     h('div', { class: 'card reveal', style: { '--i': 2 } },
       h('div', { class: 'gauge-wrap' }, gaugeSvg(scan.hb, t),
         h('div', { class: 'center', style: { marginTop: '4px' } }, h('bdi', { dir: 'ltr' }, num, ' ', h('span', { class: 'hb-unit', text: 'g/dL' })),
-          h('div', { class: 'muted small' }, 'المدى المتوقع: ', h('bdi', { dir: 'ltr', text: `${fmtNum(scan.low)} – ${fmtNum(scan.high)}` })))),
-      h('div', { class: `cat ${cat}`, style: { marginTop: '10px' }, text: `${CATEGORY_AR[cat]}${cat === 'normal' ? '' : ' · محتاج تحليل للتأكيد'}` }),
+          h('div', { class: 'muted small' }, 'المدى المتوقع: ', h('bdi', { dir: 'ltr', text: `${fmtNum(scan.low)} – ${fmtNum(scan.high)}` })),
+          scan.confidence ? h('span', { class: `badge ${scan.confidence === 'high' ? 'b-ok' : scan.confidence === 'medium' ? 'b-warn' : 'b-bad'}`, style: { marginTop: '6px' } }, scan.confidencePct ? ['ثقة النتيجة ', h('bdi', { dir: 'ltr', text: `${scan.confidencePct}%` })] : CONFIDENCE_AR[scan.confidence]) : null)),
+      scan.confidence && scan.confidence !== 'high' ? h('p', { class: 'muted small center', style: { marginTop: '6px' }, text: 'الصور مش مثالية، فالمدى أوسع. صور أوضح في نور النهار بتدّي نتيجة أدق.' }) : null,
+      h('div', { class: `cat ${cat}`, style: { marginTop: '10px' }, text: `${CATEGORY_AR[cat]}${cat === 'normal' ? '' : ' · اعمل تحليل CBC للتأكيد'}` }),
     ),
     h('div', { class: 'section-title', text: 'الخطوة الجاية' }),
     h('div', { class: 'stack' }, nextSteps(cat).map((n, i) => h('div', { class: 'next reveal', style: { '--i': 3 + i } },
@@ -491,7 +489,8 @@ function renderResult(root) {
     h('div', { class: 'section-title', text: 'ملاحظات على الصور' }),
     h('div', { class: 'card flat reveal', style: { '--i': 7 } },
       SITES.map((st) => h('div', { class: 'obs' }, h('span', { class: 'row', style: { gap: '8px' } }, ic(SITE_IC[st]), SITE_AR[st]),
-        h('span', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'badge b-info', text: PALLOR_AR[scan.pallor?.[st]] || '-' }), h('span', { class: 'muted small', text: `الجودة ${scan.quality?.[st] ?? '-'}%` })))),
+        h('span', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'badge b-info', text: PALLOR_AR[scan.pallor?.[st]] || '-' }), h('span', { class: 'muted small', text: `الجودة ${scan.quality?.[st] ?? '-'}%` })),
+        scan.issues?.[st]?.length ? h('div', { class: 'small', style: { color: 'var(--warn)', width: '100%' }, text: scan.issues[st].map((x) => ISSUE_AR[x]).filter(Boolean).join('، ') }) : null)),
       h('p', { class: 'muted small', style: { marginTop: '8px' }, text: 'ملاحظة بصرية من الصورة، ومش تشخيص.' })),
     h('div', { class: 'grid2', style: { marginTop: '16px' } },
       h('a', { class: 'btn', href: '#track' }, ic('trend'), 'المتابعة'),
@@ -558,7 +557,7 @@ function renderTrack(root) {
     root.append(h('div', { class: 'card empty reveal', style: { '--i': 1 } }, h('div', { class: 'big' }, ic('trend', 'ic xl')),
       h('p', { text: 'لسه مفيش فحوصات. أول ما تعمل فحص، هتلاقي هنا المنحنى وملخص المتابعة.' }),
       h('div', { class: 'row', style: { justifyContent: 'center' } }, h('a', { class: 'btn', href: '#scan' }, 'ابدأ أول فحص'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: addSampleData }, 'جرّب ببيانات تجريبية'))));
+        h('button', { class: 'btn ghost', type: 'button', onclick: addSampleData }, 'اعرض مثال للمتابعة'))));
     return;
   }
   const scansPts = state.scans.map((x) => ({ date: x.date, hb: x.hb }));
@@ -605,7 +604,7 @@ function renderTrack(root) {
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
   root.append(h('div', { class: 'section-title', text: 'السجل' }),
     h('div', { class: 'card flat' }, items.map((it) => h('div', { class: 'hist-item' },
-      h('span', { class: 'row', style: { gap: '6px' } }, ic(it.kind === 'cbc' ? 'drop' : 'camera', 'ic sm'), it.kind === 'cbc' ? 'تحليل معمل · ' : '', fmtDate(it.date), it.kind === 'scan' && it.demo ? h('span', { class: 'badge b-warn', style: { marginInlineStart: '6px' }, text: 'تجريبي' }) : null),
+      h('span', { class: 'row', style: { gap: '6px' } }, ic(it.kind === 'cbc' ? 'drop' : 'camera', 'ic sm'), it.kind === 'cbc' ? 'تحليل معمل · ' : '', fmtDate(it.date)),
       h('span', { class: 'v', style: { color: it.kind === 'cbc' ? '#1D4E89' : undefined }, text: fmtNum(it.hb) }),
       h('button', { class: 'linkbtn small', type: 'button', 'aria-label': 'حذف', onclick: () => deleteItem(it) }, 'حذف')))),
     h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '12px' } },
@@ -720,7 +719,7 @@ function addSampleData() {
   const now = Date.now(), d = 86400000;
   state.scans = [[-70, 9.4], [-56, 9.9], [-42, 10.3], [-28, 10.6], [-14, 11.1], [0, 11.4]].map(([k, hb]) => ({ id: uid(), date: new Date(now + k * d).toISOString(), hb, low: hb - 0.8, high: hb + 0.8, demo: true, ageYears: Number(state.profile.ageYears), sex: state.profile.sex, sample: true }));
   state.cbc = [{ id: uid(), date: new Date(now - 41 * d).toISOString(), hb: 10.0 }];
-  save(); toast('اتضافت بيانات تجريبية للعرض'); route();
+  save(); toast('اتضاف مثال للمتابعة'); route();
 }
 function downloadIcs(dateStr) {
   const d = dateStr.replace(/-/g, '');
@@ -922,7 +921,7 @@ function renderDevice(root) {
   root.append(
     h('div', { class: `card reveal ${dev.mode === 'real' ? 'reserved' : ''}`, style: { '--i': 2, marginTop: '12px' } },
       dev.mode === 'real' ? h('p', { class: 'small', style: { marginTop: 0 } }, h('b', { text: 'وضع الجهاز الحقيقي: ' }), 'أي متحكم (Arduino أو ESP32 أو Raspberry Pi Pico) بيبعت ويستقبل JSON سطر بسطر على سرعة 115200. ',
-        h('a', { href: 'firmware/pedia_pulse_device.ino', download: true }, 'نزّل كود الأردوينو')) : null,
+        h('a', { href: 'pedia_pulse_device.ino', download: true }, 'نزّل كود الأردوينو')) : null,
       h('div', { class: 'dev-visual' }, visual), readings, h('div', { style: { marginTop: '10px' } }, steps), h('div', { style: { marginTop: '10px' } }, ctrl)),
     h('div', { class: 'section-title', text: 'التصوير' }),
     h('div', { class: 'card flat stack' }, camBox, capBtns, gotoScan),
