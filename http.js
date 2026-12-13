@@ -29,6 +29,9 @@ export function originAllowed(req) {
   if (!origin) return process.env.VERCEL_ENV !== 'production';
   try {
     const host = new URL(origin).host;
+    // share.bat runs a temporary public tunnel to the local server; allow only those hosts, only in that mode.
+    if (process.env.ALLOW_TUNNEL === '1' && process.env.VERCEL_ENV !== 'production' &&
+        new URL(origin).protocol === 'https:' && /\.(trycloudflare\.com|loca\.lt)$/.test(host)) return true;
     return host === req.headers.host || host === req.headers['x-forwarded-host'];
   } catch {
     return false;

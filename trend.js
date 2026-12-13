@@ -163,3 +163,41 @@ export function demoEstimateFromRedness(indices) {
   const v = Math.round(hb * 10) / 10;
   return { hb: v, low: Math.round((v - 0.8) * 10) / 10, high: Math.round((v + 0.8) * 10) / 10, demo: true };
 }
+
+/**
+ * Combine the on-device colour index with Gemini's per-photo pallor scores into one DEMO estimate.
+ * Never refuses: poor or mismatched photos lower the confidence and widen the range instead.
+ * photos: { nail|palm|eyelid: { quality 0-100, siteMatch bool, pallorScore 0-100|null } }
+ */
+export function combineEstimate({ redness, photos }) {
+  const sites = ['nail', 'palm', 'eyelid'];
+  const colour = demoEstimateFromRedness(redness);
+  let wSum = 0, hbSum = 0, qSum = 0, matched = 0;
+  for (const s of sites) {
+    const p = photos?.[s];
+    if (!p) continue;
+    const q = Math.max(0, Math.min(100, Number(p.quality) || 0)) / 100;
+    qSum += q * (p.siteMatch ? 1 : 0.4);
+    if (p.siteMatch) matched++;
+    const ps = Number(p.pallorScore);
+    if (Number.isFinite(ps) && ps >= 0 && ps <= 100) {
+      const w = q * (p.siteMatch ? 1 : 0.3) * (s === 'eyelid' ? 1.4 : 1); // the inner eyelid is the most informative site
+      wSum += w; hbSum += w * (15 - ps * 0.08);
+    }
+  }
+  const ai = wSum > 0 ? hbSum / wSum : null;
+  let hb;
+  if (colour && ai !== null) hb = 0.5 * colour.hb + 0.5 * ai;
+  else if (colour) hb = colour.hb;
+  else if (ai !== null) hb = ai;
+  else return null;
+  const avgQ = qSum / sites.length;
+  const half = 0.7 + (1 - avgQ) * 1.5;
+  const confidence = avgQ >= 0.7 && matched === 3 ? 'high' : avgQ >= 0.45 ? 'medium' : 'low';
+  // Confidence as a percentage, from how clear and on-target the photos were (capped: no photo-based estimate is certain).
+  const confidencePct = Math.round(Math.min(95, Math.max(20, avgQ * 100)));
+  const r = (v) => Math.round(Math.min(17, Math.max(5, v)) * 10) / 10;
+  return { hb: r(hb), low: r(hb - half), high: r(hb + half), confidence, confidencePct, demo: true };
+}
+
+export const CONFIDENCE_AR = { high: 'ثقة عالية', medium: 'ثقة متوسطة', low: 'ثقة منخفضة' };

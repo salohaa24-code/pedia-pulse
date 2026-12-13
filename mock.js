@@ -4,10 +4,10 @@ export function mockResponse(parts, schema) {
   if (props.includes('nail')) {
     const text = parts.map((p) => p.text || '').join(' ');
     const bad = /palm/.test(text) && process.env.MOCK_BAD_SITE === 'palm';
-    const good = { siteMatch: true, usable: true, quality: 85, issues: [], pallor: 'mild', tip: 'الصورة كويسة' };
+    const good = { siteMatch: true, usable: true, quality: 85, issues: [], pallor: 'mild', pallorScore: 40, tip: 'الصورة كويسة' };
     return {
       nail: good,
-      palm: bad ? { siteMatch: false, usable: false, quality: 20, issues: ['wrong_site'], pallor: 'unclear', tip: 'صوّر كف إيدك مفتوح' } : good,
+      palm: bad ? { siteMatch: false, usable: false, quality: 20, issues: ['wrong_site'], pallor: 'unclear', pallorScore: 50, tip: 'صوّر كف إيدك مفتوح' } : good,
       eyelid: good,
     };
   }
